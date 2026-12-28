@@ -1,81 +1,43 @@
-WITH events AS (
-    SELECT
-        appsflyer_id,
-        LOGICAL_OR(
-            event_name = 'marketing_sign_contract_open_card_ladna'
-        ) AS marketing_sign_contract_open_card_ladna,
-        LOGICAL_OR(
-            event_name = 'marketing_sign_contract_cashloan'
-        ) AS marketing_sign_contract_cashloan,
-        LOGICAL_OR(
-            event_name = 'marketing_cash_loan_offer_view'
-        ) AS marketing_cash_loan_offer_view,
-        LOGICAL_OR(
-            event_name = 'marketing_activate_credit_limit'
-        ) AS marketing_activate_credit_limit
-    FROM `appsflyer.inapps`
-    WHERE event_name IN (
-        'marketing_sign_contract_open_card_ladna',
-        'marketing_sign_contract_cashloan',
-        'marketing_cash_loan_offer_view',
-        'marketing_activate_credit_limit'
-    )
-    GROUP BY appsflyer_id
-),
+Привіт!
 
-preparation_data AS (
-    SELECT DISTINCT
-        appsflyer_id,
-        COALESCE(customer_user_id, appsflyer_id) AS user_id,
-        CAST(install_time AS DATETIME) AS install_date,
-        media_source,
-        platform,
-        campaign,
-        CASE
-            WHEN campaign LIKE '%_nb%' THEN 'Nishchuk'
-            WHEN campaign LIKE '%_az' THEN 'Zmiienko'
-            ELSE 'other'
-        END AS responsible_marketing_manager,
-        af_ad_id AS creative_id,
-        af_ad AS creative_name
-    FROM `appsflyer.installs`
-),
+Для автоматизації вивантаження та регулярного оновлення даних із GA360 у BigQuery через Cloud Run functions прошу надати наступні доступи в маркетинговому GCP-проєкті `crested-aquifer-142707`.
 
-installs AS (
-    SELECT
-        user_id,
-        appsflyer_id,
-        CAST(install_date AS DATE) AS install_date,
-        media_source,
-        platform,
-        campaign,
-        responsible_marketing_manager,
-        creative_id,
-        creative_name,
-        COUNT(appsflyer_id) AS installs
-    FROM preparation_data
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
-)
+**1. Перевірити та за необхідності активувати API:**
 
-SELECT
-    COALESCE(i.user_id, e.appsflyer_id) AS user_id,
-    COALESCE(i.appsflyer_id, e.appsflyer_id) AS appsflyer_id,
-    i.install_date,
-    i.media_source,
-    i.platform,
-    i.campaign,
-    i.responsible_marketing_manager,
-    i.creative_id,
-    i.creative_name,
-    COALESCE(i.installs, 0) AS installs,
-    COALESCE(e.marketing_sign_contract_open_card_ladna, FALSE)
-        AS marketing_sign_contract_open_card_ladna,
-    COALESCE(e.marketing_activate_credit_limit, FALSE)
-        AS marketing_activate_credit_limit,
-    COALESCE(e.marketing_sign_contract_cashloan, FALSE)
-        AS marketing_sign_contract_cashloan,
-    COALESCE(e.marketing_cash_loan_offer_view, FALSE)
-        AS marketing_cash_loan_offer_view
-FROM installs AS i
-FULL OUTER JOIN events AS e
-    ON i.appsflyer_id = e.appsflyer_id;
+- Google Analytics Data API (`analyticsdata.googleapis.com`)
+- Cloud Run Admin API (`run.googleapis.com`)
+- Cloud Build API (`cloudbuild.googleapis.com`)
+- Artifact Registry API (`artifactregistry.googleapis.com`)
+- Cloud Scheduler API (`cloudscheduler.googleapis.com`)
+- Cloud Logging API (`logging.googleapis.com`)
+- Secret Manager API (`secretmanager.googleapis.com`)
+
+**2. Надати моєму корпоративному обліковому запису IAM-ролі:**
+
+- `roles/run.sourceDeveloper` — створення та оновлення хмарних функцій.
+- `roles/serviceusage.serviceUsageConsumer` — використання API.
+- `roles/iam.serviceAccountUser` — використання виділених Service Accounts.
+- `roles/run.invoker` — тестування функцій.
+- `roles/logging.viewer` — моніторинг та діагностика помилок.
+- `roles/cloudscheduler.admin` — налаштування розкладу оновлення.
+
+**3. Створити Service Account для автоматизації з ролями:**
+
+- `roles/bigquery.jobUser` — виконання запитів.
+- `roles/bigquery.dataEditor` — запис та оновлення даних у цільовому датасеті.
+- `roles/bigquery.dataViewer` — читання необхідних вихідних датасетів.
+- `roles/secretmanager.secretAccessor` — доступ виключно до секретів цього рішення.
+
+**4. Налаштувати авторизацію та інфраструктуру:**
+
+- Створити або надати наявний погоджений OAuth 2.0 Client із підтримкою offline access та scope `https://www.googleapis.com/auth/analytics.readonly`.
+- Створити виділений секрет у Secret Manager для зберігання OAuth credentials та refresh token.
+- Надати `roles/run.builder` службовому обліковому запису збирання функцій.
+- Надати `roles/run.invoker` службовому обліковому запису планувальника на рівні відповідної функції.
+- Погодити використання корпоративної OAuth-авторизації для автоматизованого отримання даних.
+
+**Мета:** автоматизація збору, обробки та оновлення продуктової й маркетингової аналітики для подальшого використання в Power BI та Microsoft Fabric.
+
+Отримання даних із GA360 здійснюватиметься через мій наявний корпоративний обліковий запис. Додаткові доступи або зміни на стороні команди мобільного застосунку не передбачаються.
+
+Рішення не потребує публічного доступу, довгострокових JSON-ключів Service Account, додаткових персональних прав у BigQuery або активації AI-сервісів.
